@@ -1,0 +1,15 @@
+name = "ascende-push"
+main = "worker.js"
+compatibility_date = "2025-09-01"
+
+[vars]
+# Contacto exigido pela Apple nos pedidos de push. Podes trocar pelo teu email.
+SUBJECT = "mailto:ascende@users.noreply.github.com"
+
+[[durable_objects.bindings]]
+name = "TIMER"
+class_name = "RestTimer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RestTimer"]
