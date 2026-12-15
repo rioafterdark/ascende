@@ -1,5 +1,5 @@
 // ASCENDE — service worker: funciona offline e mostra as notificações de descanso.
-const VERSION = 'ascende-v1.0.0';
+const VERSION = 'ascende-v1.0.3';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/state.js', './js/views.js', './js/logic.js', './js/db.js', './js/body.js',
@@ -8,7 +8,8 @@ const SHELL = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' ignora a cache do browser (o GitHub Pages guarda ficheiros 10 min).
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -20,7 +21,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   // Página: rede primeiro (para receber atualizações), cache se estiver offline.
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); return r; })
+    e.respondWith(fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(r => { const copy = r.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); return r; })
       .catch(() => caches.match('./index.html')));
     return;
   }
@@ -30,7 +31,7 @@ self.addEventListener('fetch', e => {
   if (!same && !fonts) return;
   e.respondWith(caches.open(VERSION).then(async cache => {
     const hit = await cache.match(req);
-    const net = fetch(req).then(r => { if (r && (r.ok || r.type === 'opaque')) cache.put(req, r.clone()); return r; }).catch(() => hit);
+    const net = fetch(same ? new Request(req, { cache: 'no-cache' }) : req).then(r => { if (r && (r.ok || r.type === 'opaque')) cache.put(req, r.clone()); return r; }).catch(() => hit);
     return hit || net;
   }));
 });
