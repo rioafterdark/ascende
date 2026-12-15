@@ -149,6 +149,7 @@ export function vRoutineEdit() {
   }).join('');
   return `<div class="view no-tabs">
   <header class="top"><button class="icon-btn" data-a="cancelRoutine" aria-label="Voltar">${I.back}</button><h1 class="title" style="font-size:24px">${d.isNew ? 'Nova rotina' : 'Editar rotina'}</h1><button class="btn primary sm" data-a="saveRoutine">Guardar</button></header>
+  ${d.fromSession ? `<div class="card gold small" style="color:var(--gold-l);line-height:1.45">Criada a partir do treino. Dá-lhe um nome, ajusta o que quiseres e carrega em <b>Guardar</b>.</div>` : ''}
   <div class="field"><label for="rname">Nome</label><input id="rname" class="input" data-in="draftName" value="${esc(d.name)}" placeholder="Ex.: Push · Peito e ombros" autocomplete="off"></div>
   <section class="card row" style="gap:14px"><div class="row" style="gap:4px;flex:none">${bodySVG('front', lv, { w: 54, h: 90, label: 'Frente' })}${bodySVG('back', lv, { w: 54, h: 90, label: 'Costas' })}</div>
     <div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:15px">${sm.topM.length ? sm.topM.join(' · ') : 'Sem exercícios'}</b><span class="small muted">${sm.sets} séries · ~${sm.min} min</span><span class="tiny dim">Toca num exercício para editar séries, reps, descanso e superset.</span></div></section>
@@ -249,6 +250,7 @@ export function vFinish() {
   <div class="field"><label for="notes">Notas (opcional)</label><textarea id="notes" class="input" data-in="notes" placeholder="Como te sentiste, ajustes para a próxima…">${esc(a.notes || '')}</textarea></div>
   <button class="btn primary big" data-a="saveWorkout" data-card="1">Guardar e criar cartão</button>
   <button class="btn ghost" data-a="saveWorkout" style="margin-top:-6px;border:none">Guardar sem cartão</button>
+  ${a.routineId ? '' : `<button class="btn outline-gold" data-a="saveWorkout" data-routine="1">Guardar e criar rotina com este treino</button>`}
   <button class="btn danger" data-a="confirm" data-what="discardWorkout">Descartar treino</button>
   </div>`;
 }
@@ -730,6 +732,8 @@ export function vSession(p) {
   ${items}
   ${s.notes ? `<div class="card"><span class="label">Notas</span><p class="small" style="margin-top:6px;line-height:1.5;white-space:pre-line">${esc(s.notes)}</p></div>` : ''}
   <button class="btn primary" data-a="go" data-v="card" data-sid="${s.id}">Criar cartão deste treino</button>
+  ${s.kind !== 'cardio' ? `<button class="btn outline-gold" data-a="saveAsRoutine" data-sid="${s.id}">Guardar como nova rotina</button>` : ''}
+  ${s.routineId && S.routines.some(r => r.id === s.routineId) ? `<button class="btn" data-a="confirm" data-what="updateRoutine" data-id="${s.id}">Atualizar a rotina “${esc(S.routines.find(r => r.id === s.routineId).name)}”</button>` : ''}
   <button class="btn danger" data-a="confirm" data-what="delSession" data-id="${s.id}">Apagar treino</button>
   </div>`;
 }
