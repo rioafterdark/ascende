@@ -11,7 +11,7 @@ const $ = s => document.querySelector(s);
 const VIEWS = {
   home: V.vHome, routines: V.vRoutines, routineEdit: V.vRoutineEdit, workout: V.vWorkout, finish: V.vFinish,
   card: V.vCard, camera: V.vCamera, photo: V.vPhoto, cardio: V.vCardio, timer: V.vTimer, library: V.vLibrary,
-  newEx: V.vNewEx, exercise: V.vExercise, progress: V.vProgress, body: V.vBody, ascension: V.vAscension, settings: V.vSettings
+  newEx: V.vNewEx, exercise: V.vExercise, progress: V.vProgress, body: V.vBody, ascension: V.vAscension, settings: V.vSettings, history: V.vHistory, session: V.vSession
 };
 const TABS = ['home', 'routines', 'progress', 'library', 'ascension'];
 const cur = () => S.nav[S.nav.length - 1];
@@ -413,6 +413,7 @@ const A = {
       discardWorkout: ['Descartar treino?', 'As séries deste treino não vão ser guardadas.', 'Descartar'],
       delEx: ['Apagar exercício?', 'Sai da biblioteca. Os treinos antigos com ele mantêm-se.', 'Apagar'],
       delBody: ['Apagar registo?', 'Este registo de peso/medidas vai ser apagado.', 'Apagar'],
+      delSession: ['Apagar treino?', 'Sai do histórico, das estatísticas e do XP. Não dá para desfazer.', 'Apagar'],
       wipe: ['Apagar tudo?', 'Treinos, rotinas, peso e exercícios teus. Não dá para desfazer. Exporta uma cópia antes, se quiseres.', 'Apagar tudo'],
       importData: ['Importar cópia?', 'Os dados atuais deste iPhone vão ser substituídos pelos do ficheiro.', 'Importar']
     }[d.what];
@@ -423,6 +424,7 @@ const A = {
     if (d.what === 'delRoutine') { const id = S.ui.draft.id; S.routines = S.routines.filter(r => r.id !== id); await save.delRoutine(id); S.ui.draft = null; return reset('routines'); }
     if (d.what === 'discardWorkout') { S.active = null; await db.setKV('active', null); push.cancel(); return reset('home'); }
     if (d.what === 'delEx') { S.custom = S.custom.filter(e => e.id !== d.id); await save.delCustom(d.id); rebuildExMap(); return back(); }
+    if (d.what === 'delSession') { S.sessions = S.sessions.filter(x => x.id !== d.id); await save.delSession(d.id); toast('Treino apagado.'); return back(); }
     if (d.what === 'delBody') { S.body = S.body.filter(b => b.id !== d.id); await save.delBody(d.id); return render(); }
     if (d.what === 'wipe') { for (const s of ['kv', 'routines', 'sessions', 'body', 'exercises']) await db.clear(s); await loadAll(); toast('Dados apagados.'); return reset('home'); }
     if (d.what === 'importData') { try { await db.importAll(S.ui.pendingImport); await loadAll(); toast('Cópia importada.'); reset('home'); } catch (e) { toast(e.message || 'Não foi possível importar.'); } }
@@ -485,6 +487,7 @@ const A = {
   },
 
   progMuscle: d => { S.ui.prog.m = d.m; render(); },
+  histFilter: d => { S.ui.hist = d.f; render(); },
   bodyRange: d => { S.ui.body.range = +d.d; render(); },
   bodySheet: () => openSheet(V.sheetBody()),
   saveBody: async () => {

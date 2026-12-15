@@ -110,7 +110,7 @@ export function vHome() {
   <section class="card" style="display:flex;flex-direction:column;gap:10px">
     <div class="baseline"><h2 style="font-size:15px;font-weight:700">Esta semana</h2><span class="small muted" style="font-weight:600">${weekN} / ${S.settings.weeklyTarget} treinos${streak ? ` · série de ${streak} ${streak === 1 ? 'semana' : 'semanas'}` : ''}</span></div>
     <div class="week">${days}</div>
-    <div class="row tiny muted" style="gap:14px;font-weight:600"><span class="row" style="gap:5px"><i class="dot" style="background:var(--gold)"></i>Força</span><span class="row" style="gap:5px"><i class="dot" style="background:var(--cy)"></i>Cardio</span></div>
+    <div class="row tiny muted" style="gap:14px;font-weight:600"><span class="row" style="gap:5px"><i class="dot" style="background:var(--gold)"></i>Força</span><span class="row" style="gap:5px"><i class="dot" style="background:var(--cy)"></i>Cardio</span><button class="link" style="margin-left:auto;padding:0;font-size:13px" data-a="go" data-v="history">Ver histórico ›</button></div>
   </section>
   <button class="btn primary big" data-a="${S.active ? 'openWorkout' : 'startPicker'}">${I.play}${S.active ? 'Continuar treino' : 'Começar treino'}</button>
   <div class="grid2" style="margin-top:-4px"><button class="btn" data-a="startFree" ${S.active ? 'disabled' : ''}>Treino livre</button><button class="btn" data-a="go" data-v="cardio"><i class="dot" style="background:var(--cy)"></i>Cardio</button></div>
@@ -504,7 +504,8 @@ export function vProgress() {
     return `<li><button class="li-main" data-a="go" data-v="exercise" data-id="${id}"><b>${esc(ex(id).n)}</b><span>1RM estimado ${L.fmtNum(b.maxE)} kg · máx. ${L.fmtNum(b.maxKg)} kg</span></button><span class="dim" style="padding-right:10px">${I.chev}</span></li>`;
   }).join('');
   return `<div class="view">
-  <header class="top"><h1 class="title">Progresso</h1><button class="btn sm" data-a="go" data-v="body">Corpo e peso ${I.chev}</button></header>
+  <header class="top"><h1 class="title">Progresso</h1></header>
+  <div class="grid2" style="margin-top:-4px"><button class="btn sm" data-a="go" data-v="history">Histórico de treinos</button><button class="btn sm" data-a="go" data-v="body">Corpo e peso</button></div>
   <section class="card" style="display:flex;flex-direction:column;gap:8px"><div class="baseline"><h2 style="font-size:15px;font-weight:700">Séries por músculo</h2><span class="small muted">Esta semana · ${L.fmtNum(totalSets)} séries</span></div>
     <div class="row" style="align-items:center">${bodySVG('front', lv, { w: 74, h: 124, label: 'Frente' })}${bodySVG('back', lv, { w: 74, h: 124, label: 'Costas' })}<ul style="list-style:none;margin:0;padding:0;flex:1;display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600">${list}</ul></div>
     <div class="row tiny muted" style="gap:12px;font-weight:600;flex-wrap:wrap"><span class="row" style="gap:4px"><i class="dot" style="border-radius:3px;background:#4F3F17"></i>1–5</span><span class="row" style="gap:4px"><i class="dot" style="border-radius:3px;background:#94742A"></i>6–11</span><span class="row" style="gap:4px"><i class="dot" style="border-radius:3px;background:#D9AE4A"></i>12+ séries</span><span>Secundários contam ½</span></div></section>
@@ -668,4 +669,67 @@ export function sheetConfirm(title, text, ok, what, extra = '') {
 }
 export function sheetImage(url) {
   return `<div class="grab"></div><h2 class="h2">Guardar imagem</h2><p class="small muted">Toca sem soltar na imagem e escolhe “Guardar nas Fotos”.</p><img src="${url}" alt="Cartão" style="width:100%;border-radius:12px">`;
+}
+
+// ════════ HISTÓRICO ════════
+const MESES_L = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const DIAS_C = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+function cardioTotals(sess) {
+  let min = 0, dist = 0, kcal = 0;
+  for (const it of sess.items || []) if (it.kind === 'cardio' && it.done) { min += num(it.min); dist += num(it.dist); kcal += num(it.kcal); }
+  return { min, dist, kcal };
+}
+function sessionMeta(sess) {
+  const st = L.sessionStats(sess), c = cardioTotals(sess), dur = Math.round((sess.dur || 0) / 60);
+  if (sess.kind === 'cardio') return [`${Math.round(c.min || dur)} min`, c.dist ? `${L.fmtNum(c.dist, 2)} km` : '', c.kcal ? `${Math.round(c.kcal)} kcal` : ''].filter(Boolean).join(' · ');
+  return [`${dur} min`, `${st.sets} séries`, st.vol ? L.fmtKg(st.vol) : '', st.prs ? `${st.prs} ${st.prs === 1 ? 'recorde' : 'recordes'}` : '', c.min ? `+ ${Math.round(c.min)} min cardio` : ''].filter(Boolean).join(' · ');
+}
+export function vHistory() {
+  const f = S.ui.hist || 'all';
+  const list = finished().slice().reverse().filter(s => f === 'all' || (f === 'cardio' ? s.kind === 'cardio' : s.kind !== 'cardio'));
+  let html = '', month = '';
+  for (const s of list) {
+    const d = new Date(s.start), m = `${MESES_L[d.getMonth()]} ${d.getFullYear()}`;
+    if (m !== month) { if (month) html += '</ul>'; html += `<span class="label" style="margin-top:6px">${m}</span><ul class="list" style="margin-top:-6px">`; month = m; }
+    const c = s.kind === 'cardio';
+    html += `<li><button class="li-main" style="flex-direction:row;align-items:center;gap:14px" data-a="go" data-v="session" data-sid="${s.id}">
+      <span style="width:38px;flex:none;text-align:center;display:flex;flex-direction:column"><span class="num" style="font-size:24px;${c ? 'color:var(--cy)' : ''}">${d.getDate()}</span><span class="tiny dim" style="font-weight:600">${DIAS_C[d.getDay()]}</span></span>
+      <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.name)}</b><span>${esc(sessionMeta(s))}</span></span></button><span class="dim" style="padding-right:10px">${I.chev}</span></li>`;
+  }
+  if (month) html += '</ul>';
+  const total = finished().length;
+  return `<div class="view no-tabs">${top('Histórico')}
+  <div class="seg" role="tablist">${[['all', 'Todos'], ['forca', 'Força'], ['cardio', 'Cardio']].map(([k, l]) => `<button role="tab" class="${f === k ? 'on' : ''}" data-a="histFilter" data-f="${k}">${l}</button>`).join('')}</div>
+  <span class="small muted" style="margin-top:-4px">${list.length} de ${total} ${total === 1 ? 'treino' : 'treinos'}</span>
+  ${html || '<div class="card empty">Ainda não há treinos guardados. Aparecem aqui quando terminares o primeiro.</div>'}
+  </div>`;
+}
+export function vSession(p) {
+  const s = S.sessions.find(x => x.id === p.sid);
+  if (!s) return `<div class="view no-tabs">${top('Treino')}<div class="card empty">Este treino já não existe.</div></div>`;
+  const st = L.sessionStats(s), c = cardioTotals(s), isC = s.kind === 'cardio';
+  const ms = L.addSessionMuscles(s, S.exMap), lv = levelsFromSets(ms, SESSION_STEPS);
+  const box = (l, v, gold) => `<div class="card tight${gold ? ' gold' : ''}"><div class="tiny muted" style="font-weight:600;${gold ? 'color:var(--gold-l)' : ''}">${l}</div><div class="num${gold ? ' gold' : ''}" style="font-size:28px">${v}</div></div>`;
+  const stats = isC
+    ? box('Duração', L.fmtDur((c.min || s.dur / 60) * 60)) + box('Distância', c.dist ? L.fmtNum(c.dist, 2) + ' km' : '–') + box('Calorias', c.kcal ? Math.round(c.kcal) : '–') + box('XP', '+' + (s.xp || 0))
+    : box('Duração', L.fmtDur(s.dur || 0)) + box('Volume', L.fmtKg(st.vol)) + box('Séries', st.sets) + box('Recordes', st.prs, st.prs > 0);
+  const items = (s.items || []).map(it => {
+    if (it.kind === 'cardio') {
+      const parts = [it.min ? `${L.fmtNum(it.min)} min` : '', it.dist ? `${L.fmtNum(it.dist, 2)} km` : '', it.kcal ? `${it.kcal} kcal` : '', it.hrAvg ? `FC ${it.hrAvg}${it.hrMax ? '/' + it.hrMax : ''}` : '', it.rounds ? `${it.rounds} rondas` : '', it.incl ? `incl. ${it.incl}%` : '', it.speed ? `${L.fmtNum(it.speed)} km/h` : '', it.level ? `nível ${esc(it.level)}` : ''].filter(Boolean).join(' · ');
+      return `<section class="ex-card cardio"><b style="font-size:16px"><span class="cy">Cardio · </span>${esc(it.label || ex(it.exId).n)}</b><span class="small" style="color:var(--cy-l)">${parts || '–'}</span>${it.wod ? `<span class="small muted" style="white-space:pre-line">${esc(it.wod)}</span>` : ''}${it.notes ? `<span class="small muted">${esc(it.notes)}</span>` : ''}</section>`;
+    }
+    const e = ex(it.exId), isT = e.t === 'tempo';
+    const rows = it.sets.map((x, j) => `<div class="between small" style="padding:5px 0;border-top:${j ? '1px solid #1E1E24' : 'none'}"><span class="dim" style="width:22px;font-weight:700">${j + 1}</span><span style="flex:1;font-weight:700">${x.kg ? L.fmtNum(x.kg) + ' kg × ' : ''}${x.reps}${isT ? ' s' : ''}</span>${x.eff !== '' && x.eff != null ? `<span class="muted" style="margin-right:10px">${effLabel()} ${esc(x.eff)}</span>` : ''}${x.pr ? '<span class="prtag" style="color:var(--gold);font-size:11px;font-weight:700;letter-spacing:1px">RECORDE</span>' : ''}</div>`).join('');
+    return `<section class="ex-card" style="gap:4px"><button class="ex-name" style="font-size:16px;padding:0 0 4px" data-a="go" data-v="exercise" data-id="${it.exId}">${esc(e.n)}</button>${rows}</section>`;
+  }).join('');
+  const d = new Date(s.start);
+  return `<div class="view no-tabs">
+  <header class="top"><button class="icon-btn" data-a="back" aria-label="Voltar">${I.back}</button><div style="flex:1;min-width:0"><h1 style="font-size:19px;font-weight:700;line-height:1.2">${esc(s.name)}</h1><div class="small muted">${L.fmtDateLong(s.start)} · ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</div></div></header>
+  <div class="grid2">${stats}</div>
+  ${!isC && Object.keys(ms).length ? `<section class="card row" style="gap:14px"><div class="row" style="gap:4px;flex:none">${bodySVG('front', lv, { w: 54, h: 90, label: 'Frente' })}${bodySVG('back', lv, { w: 54, h: 90, label: 'Costas' })}</div><div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:15px">${Object.entries(ms).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m]) => MUSCLES[m]).join(' · ')}</b>${s.rpe ? `<span class="small muted">Esforço da sessão: ${s.rpe}/10</span>` : ''}<span class="small gold" style="font-weight:600">+${s.xp || 0} XP</span></div></section>` : ''}
+  ${items}
+  ${s.notes ? `<div class="card"><span class="label">Notas</span><p class="small" style="margin-top:6px;line-height:1.5;white-space:pre-line">${esc(s.notes)}</p></div>` : ''}
+  <button class="btn primary" data-a="go" data-v="card" data-sid="${s.id}">Criar cartão deste treino</button>
+  <button class="btn danger" data-a="confirm" data-what="delSession" data-id="${s.id}">Apagar treino</button>
+  </div>`;
 }
