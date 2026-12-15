@@ -405,7 +405,7 @@ const A = {
     const end = Date.now();
     const items = a.items.map(it => it.kind === 'ex' ? { ...it, sets: it.sets.filter(s => s.done) } : it).filter(it => it.kind === 'ex' ? it.sets.length : it.done);
     const sess = { id: a.id, kind: items.every(it => it.kind === 'cardio') ? 'cardio' : 'forca', name: a.name, routineId: a.routineId || null, start: a.start, end, dur: Math.round((end - a.start) / 1000), items, rpe: a.rpe || null, notes: a.notes || '' };
-    await commitSession(sess, !!d.card);
+    await commitSession(sess, d.routine ? 'routine' : !!d.card);
   },
   confirm: d => {
     const T = {
@@ -413,6 +413,7 @@ const A = {
       discardWorkout: ['Descartar treino?', 'As séries deste treino não vão ser guardadas.', 'Descartar'],
       delEx: ['Apagar exercício?', 'Sai da biblioteca. Os treinos antigos com ele mantêm-se.', 'Apagar'],
       delBody: ['Apagar registo?', 'Este registo de peso/medidas vai ser apagado.', 'Apagar'],
+      updateRoutine: ['Atualizar a rotina?', 'A rotina passa a ter os exercícios, séries e reps deste treino. O nome mantém-se.', 'Atualizar'],
       delSession: ['Apagar treino?', 'Sai do histórico, das estatísticas e do XP. Não dá para desfazer.', 'Apagar'],
       wipe: ['Apagar tudo?', 'Treinos, rotinas, peso e exercícios teus. Não dá para desfazer. Exporta uma cópia antes, se quiseres.', 'Apagar tudo'],
       importData: ['Importar cópia?', 'Os dados atuais deste iPhone vão ser substituídos pelos do ficheiro.', 'Importar']
@@ -424,6 +425,12 @@ const A = {
     if (d.what === 'delRoutine') { const id = S.ui.draft.id; S.routines = S.routines.filter(r => r.id !== id); await save.delRoutine(id); S.ui.draft = null; return reset('routines'); }
     if (d.what === 'discardWorkout') { S.active = null; await db.setKV('active', null); push.cancel(); return reset('home'); }
     if (d.what === 'delEx') { S.custom = S.custom.filter(e => e.id !== d.id); await save.delCustom(d.id); rebuildExMap(); return back(); }
+    if (d.what === 'updateRoutine') {
+      const sess = S.sessions.find(x => x.id === d.id), r = sess && S.routines.find(x => x.id === sess.routineId);
+      if (!r) return toast('A rotina já não existe.');
+      r.items = draftFromSession(sess).items; r.updated = Date.now();
+      await save.routine(r); toast(`Rotina “${r.name}” atualizada.`); return render();
+    }
     if (d.what === 'delSession') { S.sessions = S.sessions.filter(x => x.id !== d.id); await save.delSession(d.id); toast('Treino apagado.'); return back(); }
     if (d.what === 'delBody') { S.body = S.body.filter(b => b.id !== d.id); await save.delBody(d.id); return render(); }
     if (d.what === 'wipe') { for (const s of ['kv', 'routines', 'sessions', 'body', 'exercises']) await db.clear(s); await loadAll(); toast('Dados apagados.'); return reset('home'); }
@@ -488,6 +495,12 @@ const A = {
 
   progMuscle: d => { S.ui.prog.m = d.m; render(); },
   histFilter: d => { S.ui.hist = d.f; render(); },
+  saveAsRoutine: d => {
+    const sess = S.sessions.find(x => x.id === d.sid); if (!sess) return;
+    const draft = draftFromSession(sess);
+    if (!draft.items.length) return toast('Este treino não tem exercícios para guardar.');
+    S.ui.draft = draft; go('routineEdit');
+  },
   bodyRange: d => { S.ui.body.range = +d.d; render(); },
   bodySheet: () => openSheet(V.sheetBody()),
   saveBody: async () => {
@@ -518,6 +531,28 @@ const A = {
   }
 };
 
+// Cria um rascunho de rotina a partir de um treino feito (séries, reps, descanso, supersets, cardio).
+function draftFromSession(sess) {
+  const items = [];
+  for (const it of sess.items || []) {
+    if (it.kind === 'ex') {
+      const reps = it.sets.map(x => Math.round(num(x.reps))).filter(n => n > 0);
+      const t = it.target;
+      items.push({
+        kind: 'ex', exId: it.exId,
+        sets: t && t.sets ? t.sets : Math.max(1, it.sets.length),
+        repMin: t && t.repMin ? t.repMin : (reps.length ? Math.min(...reps) : 8),
+        repMax: t && t.repMax ? t.repMax : (reps.length ? Math.max(...reps) : 12),
+        rest: it.rest ?? S.settings.rest, eff: t && t.eff ? t.eff : '', ss: !!it.ss
+      });
+    } else if (it.kind === 'cardio' && S.exMap.has(it.exId)) {
+      items.push({ kind: 'cardio', exId: it.exId, min: Math.round(num(it.min)) || '', note: '' });
+    }
+  }
+  const name = sess.name === 'Treino livre' ? '' : sess.name;
+  return { id: uid(), name, items, isNew: true, created: Date.now(), fromSession: sess.id };
+}
+
 async function commitSession(sess, withCard) {
   const before = finished();
   const lvBefore = L.levelFor(L.totalXP(before)).i;
@@ -528,7 +563,8 @@ async function commitSession(sess, withCard) {
   if (S.active && S.active.id === sess.id) { S.active = null; await db.setKV('active', null); push.cancel(); }
   const lvAfter = L.levelFor(L.totalXP(finished())).i;
   const newAch = L.achievementStatus(L.achievementContext(S.sessions, S.body, S.settings)).filter(a => a.done && !achBefore.has(a.id));
-  S.nav = withCard ? [{ v: 'home', p: {} }, { v: 'card', p: { sid: sess.id } }] : [{ v: 'home', p: {} }];
+  if (withCard === 'routine') { S.ui.draft = draftFromSession(sess); S.nav = [{ v: 'home', p: {} }, { v: 'routineEdit', p: {} }]; }
+  else S.nav = withCard ? [{ v: 'home', p: {} }, { v: 'card', p: { sid: sess.id } }] : [{ v: 'home', p: {} }];
   leaving(cur()); render(false);
   toast(`+${sess.xp} XP${newAch.length ? ` · Conquista: ${newAch.map(a => a.n).join(', ')}` : ''}`, 3500);
   if (lvAfter > lvBefore) levelOverlay(lvAfter);

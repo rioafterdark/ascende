@@ -1,5 +1,5 @@
 // ASCENDE — service worker: funciona offline e mostra as notificações de descanso.
-const VERSION = 'ascende-v1.0.3';
+const VERSION = 'ascende-v1.0.4';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/state.js', './js/views.js', './js/logic.js', './js/db.js', './js/body.js',
